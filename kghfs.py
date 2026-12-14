@@ -5,8 +5,32 @@ from http.server import HTTPServer, SimpleHTTPRequestHandler
 from threading import Thread
 import zipfile
 from tqdm import tqdm
+import argparse
 
-HTTPS_PORT = 80
+version_of_script = "1.0.3" # Version of the script
+
+# Argument parser setup for command-line inputs
+parser = argparse.ArgumentParser(description="grandstream HTTP firmware server")
+parser.add_argument("-v", action="store_true", help="Print version info")
+parser.add_argument("-V", "--verbose", action="store_true", help="Enable verbose mode")
+
+# Parse the command-line arguments
+args = parser.parse_args()
+
+# Handle version argument
+if args.v:
+    print("\nkgzcaps version: {}".format(version_of_script))
+    sys.exit(0)
+
+# Verbose flag
+VERBOSE_MODE = args.verbose
+
+def log_verbose(message):
+    """Print verbose messages if verbose mode is enabled."""
+    if VERBOSE_MODE:
+        print(f"[VERBOSE] {message}")
+
+HTTP_PORT = 80
 
 model_to_regex = {
 "GHP610":"GHP6xx",
@@ -125,13 +149,9 @@ def get_latest_firmware_version_dict():
             for url in data_4:
                 filename = url.split("Release_")[1]
                 model = filename.split("_1")[0]
-                # parts = filename.split('_')
-                # model = parts[1]
-                # version = filename.split(".zip")[0].split("_")[-1]
                 filename = url
                 filename = filename.split("_")[-1]
                 version = filename.split(".")[0] + '.' + filename.split(".")[1] + '.' + filename.split(".")[2] + '.' + filename.split(".")[3] 
-                # print(version)
                 info_dict[model] = version
             i = 1
             break
@@ -145,32 +165,13 @@ def get_local_firmware_version_dict(data):
             for url in data:
                 filename = url.split("Release_")[1]
                 model = filename.split("_1")[0]
-                # parts = filename.split('_')
-                # model = parts[1]
-                # version = filename.split(".zip")[0].split("_")[-1]
                 filename = url
                 filename = filename.split("_")[-1]
                 version = filename.split(".")[0] + '.' + filename.split(".")[1] + '.' + filename.split(".")[2] + '.' + filename.split(".")[3] 
-                # print(version)
                 info_dict[model] = version
             i = 1
             break
     return info_dict
-
-def compare_versions(version1, version2):
-    # Split the version strings into their individual components
-    v1_components = list(map(int, version1.split(".")))
-    v2_components = list(map(int, version2.split(".")))
-    
-    # Compare each component one by one
-    for v1, v2 in zip(v1_components, v2_components):
-        if v1 > v2:
-            return version1
-        elif v2 > v1:
-            return version2
-    
-    # If all components are equal, return either version (they are the same)
-    return version1
 
 class ConfigFileHandler(SimpleHTTPRequestHandler):
     """Serve firmware files dynamically based on device requests."""
@@ -178,19 +179,19 @@ class ConfigFileHandler(SimpleHTTPRequestHandler):
     def do_GET(self):
         # Extract requested filename from the URL path
         requested_file = self.path.strip("/").rstrip("/")
-        print(f"Requested path: {self.path}")
-        print(f"Normalized path: {requested_file}")
+        log_verbose(f"Requested path: {self.path}")
+        log_verbose(f"Normalized path: {requested_file}")
 
         # Read headers to get the User-Agent
         user_agent = self.headers.get("User-Agent", "")
-        print(f"User-Agent: {user_agent}")
+        log_verbose(f"User-Agent: {user_agent}")
 
         # Extract model name from User-Agent
         model_name = self.extract_model_from_user_agent(user_agent)
-        print(f"Extracted Model: {model_name}")
+        log_verbose(f"Extracted Model: {model_name}")
 
         if not model_name:
-            print("Model not found in User-Agent. Returning 400 Bad Request.")
+            log_verbose("Model not found in User-Agent. Returning 400 Bad Request.")
             self.send_error(400, "Model name not found in User-Agent")
             return
 
@@ -198,7 +199,7 @@ class ConfigFileHandler(SimpleHTTPRequestHandler):
         firmware_dir = "Firmware"
         script_directory = os.getcwd()  # Get the current script directory
         firmware_root = os.path.join(script_directory, firmware_dir, "Release_"+regex_model+"_"+local_available_firmware_version)
-        print(firmware_root)
+        log_verbose(firmware_root)
         firmware_file_path = os.path.join(firmware_root, requested_file)
 
         if os.path.exists(firmware_file_path):
@@ -210,7 +211,7 @@ class ConfigFileHandler(SimpleHTTPRequestHandler):
             with open(firmware_file_path, "rb") as file:
                 self.wfile.write(file.read())
 
-            print(f"Served: {firmware_file_path}")
+            log_verbose(f"Served: {firmware_file_path}")
             return
 
         print("File not found, returning 404.")
@@ -232,9 +233,9 @@ class ConfigFileHandler(SimpleHTTPRequestHandler):
 
 def https_server(firmware_folder_path):
     # Create an HTTP server
-    httpd = HTTPServer(("0.0.0.0", HTTPS_PORT), ConfigFileHandler)
+    httpd = HTTPServer(("0.0.0.0", HTTP_PORT), ConfigFileHandler)
 
-    print(f"HTTPs Server listening on port {HTTPS_PORT}")
+    print(f"HTTP Server listening on port {HTTP_PORT}")
     httpd.serve_forever()
 
 # Function to download and extract a ZIP file from a given URL
@@ -271,7 +272,7 @@ def main():
     update_model = input("Enter model that you want to update: ")
     firmware_dir = "Firmware"
     script_directory = os.getcwd()  # Get the current script directory
-    firmware_folder_path = os.path.join(script_directory, firmware_dir)  # Include kgzcaps in the path
+    firmware_folder_path = os.path.join(script_directory, firmware_dir)  # Include firmware folder in the path
     # Create the directory if it doesn't exist
     if not os.path.exists(firmware_folder_path):
         os.makedirs(firmware_folder_path)
@@ -286,8 +287,6 @@ def main():
     while True:
         files = os.listdir(firmware_folder_path)
         local_firmware_version_dict = get_local_firmware_version_dict(files)
-        # print(local_firmware_version_dict)
-        # print(update_model)
         try:
             local_available_firmware_version = local_firmware_version_dict[regex_model]
         except KeyError:
@@ -298,11 +297,6 @@ def main():
         latest_available_firmware_version = latest_firmware_version_dict[regex_model]
         print("latest firmware version for model", update_model, ":", latest_available_firmware_version)
 
-        # higher_version = compare_versions(latest_available_firmware_version, local_available_firmware_version)
-        # print(higher_version)
-        # if higher_version == latest_available_firmware_version:
-            
-        # local_available_firmware_version = higher_version
         if latest_available_firmware_version == local_available_firmware_version:
             print("Local version is latest version available now.")
             break
@@ -310,22 +304,17 @@ def main():
             for url in latest_available_firmware_version_link_list:
                 if regex_model in url:
                     selected_model_latest_available_firmware_version_link = url
-            print(selected_model_latest_available_firmware_version_link)
+            log_verbose(selected_model_latest_available_firmware_version_link)
             download_and_extract_zip(selected_model_latest_available_firmware_version_link,firmware_folder_path)
 
 
     # Run Servers
     Thread(target=https_server,args=(firmware_folder_path,),  daemon=True).start()
-    # for h in model_to_regex:
-        # print(h)
-    # print(latest_firmware_version_dict)
-    # for key, value in latest_firmware_version_dict.items():
-        # print(f"{key}: {value}")
     try:
         while True:
             pass
     except KeyboardInterrupt:
-        print("\nkgzcaps Stop Running.")
+        print("\nkghfs Stop Running.")
 
 
 if __name__ == "__main__":

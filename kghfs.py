@@ -1,24 +1,34 @@
-import requests
 import os
 import sys
 from http.server import HTTPServer, SimpleHTTPRequestHandler
 from threading import Thread
 import zipfile
-from tqdm import tqdm
 import argparse
 import re
+try:
+    import requests
+except ModuleNotFoundError:
+    print("The 'requests' library is not installed. Please install it using the following command:") 
+    print("pip install requests") 
+    exit(1)
+try:
+    from tqdm import tqdm
+except ModuleNotFoundError:
+    print("The 'tqdm' library is not installed. Please install it using the following command:") 
+    print("pip install tqdm") 
+    exit(1)
 
-version_of_script = "1.0.6" # Version of the script
+version_of_script = "1.0.7" # Version of the script
 
 # Global variables
 firmware_dir = "Firmware"
 script_directory = os.getcwd()  # Get the current script directory
 firmware_folder_path = os.path.join(script_directory, firmware_dir)  # Include firmware folder in the path
 HTTP_PORT = 80
-model_to_regex = {"GHP610":"GHP6xx","GHP610W":"GHP6xx","GHP611":"GHP6xx","GHP611W":"GHP6xx","GHP620":"GHP6xx","GHP620W":"GHP6xx","GHP621":"GHP6xx","GHP621W":"GHP6xx","GHP630":"GHP63x","GHP630W":"GHP63x","GHP631":"GHP63x","GHP631W":"GHP63x","GRP2601":"GRP260x","GRP2601P":"GRP260x","GRP2601W":"GRP260x","GRP2602":"GRP260x","GRP2602G":"GRP260x","GRP2602P":"GRP260x","GRP2602W":"GRP260x","GRP2603":"GRP260x","GRP2603P":"GRP260x","GRP2604":"GRP260x","GRP2604P":"GRP260x","GRP2612":"GRP261x","GRP2612G":"GRP261x","GRP2612P":"GRP261x","GRP2612W":"GRP261x","GRP2613":"GRP261x","GRP2614":"GRP261x","GRP2615":"GRP261x","GRP2616":"GRP261x","GXP1610":"GXP16xx","GXP1615":"GXP16xx","WP810":"WP810_WP822_WP825","WP816":"WP8x6","WP820":"WP820","WP822":"WP810_WP822_WP825","WP825":"WP810_WP822_WP825","WP826":"WP8x6","GWN7001":"GWN700x","GWN7002":"GWN700x","GWN7003":"GWN700x","GWN7052":"GWN7052","GWN7052F":"GWN7052F","GWN7062":"GWN7062","GWN7602":"GWN7602","GWN7603":"GWN7603","GWN7604":"GWN7604","GWN7605":"GWN7605","GWN7605LR":"GWN7605","GWN7615":"GWN7615","GWN7624":"GWN7624","GWN7625":"GWN7625","GWN7630":"GWN7630","GWN7630LR":"GWN7630","GWN7660":"GWN7660","GWN7660LR":"GWN7660","GWN7660E":"GWN7660E","GWN7660ELR":"GWN7660ELR","GWN7661":"GWN7661","GWN7661E":"GWN7661E","GWN7662":"GWN7662","GWN7664":"GWN7664","GWN7664LR":"GWN7664","GWN7664E":"GWN7664E","GWN7664ELR":"GWN7664E","GWN7665":"GWN7665","GWN7806":"GWN7806","GWN7801":"GWN780x","GWN7801P":"GWN780x","GWN7802":"GWN780x","GWN7802P":"GWN780x","GWN7803":"GWN780x","GWN7803P":"GWN780x","GWN7816":"GWN7816","GWN7811":"GWN781x","GWN7811P":"GWN781x","GWN7812":"GWN781x","GWN7812P":"GWN781x","GWN7813":"GWN781x","GWN7813P":"GWN781x","GWN7830":"GWN7830","GWN7831":"GWN7831","GWN7832":"GWN7832","GWN7711":"GWN771x","GWN7711P":"GWN771x",}
+model_to_regex = {"GHP610":"GHP6xx","GHP610W":"GHP6xx","GHP611":"GHP6xx","GHP611W":"GHP6xx","GHP620":"GHP6xx","GHP620W":"GHP6xx","GHP621":"GHP6xx","GHP621W":"GHP6xx","GHP630":"GHP63x","GHP630W":"GHP63x","GHP631":"GHP63x","GHP631W":"GHP63x","GRP2601":"GRP260x","GRP2601P":"GRP260x","GRP2601W":"GRP260x","GRP2602":"GRP260x","GRP2602G":"GRP260x","GRP2602P":"GRP260x","GRP2602W":"GRP260x","GRP2603":"GRP260x","GRP2603P":"GRP260x","GRP2604":"GRP260x","GRP2604P":"GRP260x","GRP2612":"GRP261x","GRP2612G":"GRP261x","GRP2612P":"GRP261x","GRP2612W":"GRP261x","GRP2613":"GRP261x","GRP2614":"GRP261x","GRP2615":"GRP261x","GRP2616":"GRP261x","GXP1610":"GXP16xx","GXP1615":"GXP16xx","WP810":"WP810_WP822_WP825","WP816":"WP8x6","WP820":"WP820","WP822":"WP810_WP822_WP825","WP825":"WP810_WP822_WP825","WP826":"WP8x6","GWN7001":"GWN700x","GWN7002":"GWN700x","GWN7003":"GWN700x","GWN7052":"GWN7052","GWN7052F":"GWN7052F","GWN7062":"GWN7062","GWN7602":"GWN7602","GWN7603":"GWN7603","GWN7604":"GWN7604","GWN7605":"GWN7605","GWN7605LR":"GWN7605","GWN7615":"GWN7615","GWN7624":"GWN7624","GWN7625":"GWN7625","GWN7630":"GWN7630","GWN7630LR":"GWN7630","GWN7660":"GWN7660","GWN7660LR":"GWN7660","GWN7660E":"GWN7660E","GWN7660ELR":"GWN7660ELR","GWN7661":"GWN7661","GWN7661E":"GWN7661E","GWN7662":"GWN7662","GWN7664":"GWN7664","GWN7664LR":"GWN7664","GWN7664E":"GWN7664E","GWN7664ELR":"GWN7664E","GWN7665":"GWN7665","GWN7806":"GWN7806","GWN7801":"GWN780x","GWN7801P":"GWN780x","GWN7802":"GWN780x","GWN7802P":"GWN780x","GWN7803":"GWN780x","GWN7803P":"GWN780x","GWN7816":"GWN7816","GWN7811":"GWN781x","GWN7811P":"GWN781x","GWN7812":"GWN781x","GWN7812P":"GWN781x","GWN7813":"GWN781x","GWN7813P":"GWN781x","GWN7830":"GWN7830","GWN7831":"GWN7831","GWN7832":"GWN7832","GWN7711":"GWN771x","GWN7711P":"GWN771x","UCM6301":"UCM6301_6302","UCM6302":"UCM6301_6302","UCM6304":"UCM6304_6308","UCM6308":"UCM6304_6308","UCM6300A":"UCM6300A_6302A","UCM6302A":"UCM6300A_6302A","UCM6304A":"UCM6304A","UCM6308A":"UCM6308A"}
 
 # Argument parser setup for command-line inputs
-parser = argparse.ArgumentParser(description="grandstream HTTP firmware server")
+parser = argparse.ArgumentParser(description="Grandstream HTTP Firmware Server")
 parser.add_argument("-v", action="store_true", help="Print version info")
 parser.add_argument("-U", "--update", action="store_true", help="Check for latest version")
 parser.add_argument("-V", "--verbose", action="store_true", help="Enable verbose mode")
@@ -50,9 +60,15 @@ def remove_duplicates(input_list):
 
 def get_latest_firmware_version_dict():
     grandstream_firmware_url = 'https://www.grandstream.com/support/firmware'
-    response = requests.get(grandstream_firmware_url)
+    grandstream_firmware_url_for_ucm = 'https://www.grandstream.com/support/firmware/ucm6300-official-firmware'
+    try:
+        response = requests.get(grandstream_firmware_url)
+        ucm_link_response = requests.get(grandstream_firmware_url_for_ucm)
+    except:
+        print("Can't reach to online firmware server.")
+        exit(1)
 
-    data = response.text
+    data = response.text + ucm_link_response.text
 
     i = 0
     while True:
@@ -117,10 +133,14 @@ class ConfigFileHandler(SimpleHTTPRequestHandler):
                 self.send_error(400, "Model name not found in User-Agent")
                 return
 
-            user_agent_model = model_to_regex[model_name]
+            user_agent_model_regex_file_name = model_to_regex[model_name.upper()]
             local_firmware_version_dict = get_local_firmware_version_dict()
-            user_agent_model_local_available_firmware_version = local_firmware_version_dict[user_agent_model]
-            firmware_root = os.path.join(script_directory, firmware_dir, "Release_"+user_agent_model+"_"+user_agent_model_local_available_firmware_version)
+            try: 
+                local_latest_available_firmware_version_for_regex_model = local_firmware_version_dict[user_agent_model_regex_file_name]
+            except:
+                print(f"A local firmware file for the {model_name} model is not available. Please execute the script in update mode to download the latest version: kghfs.py -U")
+                return
+            firmware_root = os.path.join(script_directory, firmware_dir, "Release_"+user_agent_model_regex_file_name+"_"+local_latest_available_firmware_version_for_regex_model)
             log_verbose(firmware_root)
             firmware_file_path = os.path.join(firmware_root, requested_file)
 
@@ -129,7 +149,7 @@ class ConfigFileHandler(SimpleHTTPRequestHandler):
                 self.send_header("Content-Type", "application/octet-stream")
                 self.send_header("Content-Length", str(os.path.getsize(firmware_file_path)))
                 self.end_headers()
-                show_loading_desc = model_name + " | " + user_agent_model_local_available_firmware_version + " | " + requested_file + " >> " + self.address_string()
+                show_loading_desc = model_name + " | " + local_latest_available_firmware_version_for_regex_model + " | " + requested_file + " >> " + self.address_string()
 
                 # Serve file with progress feedback
                 total_size = os.path.getsize(firmware_file_path)
@@ -171,7 +191,7 @@ class ConfigFileHandler(SimpleHTTPRequestHandler):
         """Redirect HTTP server log messages to console output."""
         log_verbose(f"HTTP Request: {self.address_string()} - {format % args}")
 
-def https_server():
+def http_server():
     # Create an HTTP server
     httpd = HTTPServer(("0.0.0.0", HTTP_PORT), ConfigFileHandler)
 
@@ -210,7 +230,7 @@ def download_and_extract_zip(url,firmware_folder_path):
 
 def check_and_download_latest_version():
     update_model = input("Enter model that you want to update: ")
-    regex_model = model_to_regex[update_model]
+    regex_model = model_to_regex[update_model.upper()]
     global local_firmware_version_dict
     while True:
         try:
@@ -230,9 +250,9 @@ def check_and_download_latest_version():
         else:
             for url in latest_available_firmware_version_link_list:
                 if regex_model in url:
-                    selected_model_latest_available_firmware_version_link = url
-            log_verbose(selected_model_latest_available_firmware_version_link)
-            download_and_extract_zip(selected_model_latest_available_firmware_version_link,firmware_folder_path)
+                    selected_model_latest_firmware_version_link = url
+            log_verbose(selected_model_latest_firmware_version_link)
+            download_and_extract_zip(selected_model_latest_firmware_version_link,firmware_folder_path)
 
 def main():
     # Create the directory if it doesn't exist
@@ -249,12 +269,18 @@ def main():
         check_and_download_latest_version()
 
     # Run Servers
-    Thread(target=https_server, daemon=True).start()
+    Thread(target=http_server, daemon=True).start()
     try:
         while True:
             pass
     except KeyboardInterrupt:
         print("\nkghfs Stop Running.")
 
-if __name__ == "__main__":
-    main()
+try:
+    if __name__ == "__main__":
+        main()
+except:
+   print("\nkghfs Stop Running.")
+
+finally:
+    print("\n[kghfs_v{}]:".format(version_of_script))

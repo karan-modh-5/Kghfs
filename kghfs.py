@@ -4,6 +4,8 @@ from http.server import HTTPServer, SimpleHTTPRequestHandler
 from threading import Thread
 import zipfile
 import argparse
+from collections import defaultdict
+from packaging.version import Version
 import re
 try:
     import requests
@@ -18,14 +20,14 @@ except ModuleNotFoundError:
     print("pip install tqdm") 
     exit(1)
 
-version_of_script = "1.0.7" # Version of the script
+version_of_script = "1.0.9" # Version of the script
 
 # Global variables
 firmware_dir = "Firmware"
 script_directory = os.getcwd()  # Get the current script directory
 firmware_folder_path = os.path.join(script_directory, firmware_dir)  # Include firmware folder in the path
 HTTP_PORT = 80
-model_to_regex = {"GHP610":"GHP6xx","GHP610W":"GHP6xx","GHP611":"GHP6xx","GHP611W":"GHP6xx","GHP620":"GHP6xx","GHP620W":"GHP6xx","GHP621":"GHP6xx","GHP621W":"GHP6xx","GHP630":"GHP63x","GHP630W":"GHP63x","GHP631":"GHP63x","GHP631W":"GHP63x","GRP2601":"GRP260x","GRP2601P":"GRP260x","GRP2601W":"GRP260x","GRP2602":"GRP260x","GRP2602G":"GRP260x","GRP2602P":"GRP260x","GRP2602W":"GRP260x","GRP2603":"GRP260x","GRP2603P":"GRP260x","GRP2604":"GRP260x","GRP2604P":"GRP260x","GRP2612":"GRP261x","GRP2612G":"GRP261x","GRP2612P":"GRP261x","GRP2612W":"GRP261x","GRP2613":"GRP261x","GRP2614":"GRP261x","GRP2615":"GRP261x","GRP2616":"GRP261x","GXP1610":"GXP16xx","GXP1615":"GXP16xx","WP810":"WP810_WP822_WP825","WP816":"WP8x6","WP820":"WP820","WP822":"WP810_WP822_WP825","WP825":"WP810_WP822_WP825","WP826":"WP8x6","GWN7001":"GWN700x","GWN7002":"GWN700x","GWN7003":"GWN700x","GWN7052":"GWN7052","GWN7052F":"GWN7052F","GWN7062":"GWN7062","GWN7602":"GWN7602","GWN7603":"GWN7603","GWN7604":"GWN7604","GWN7605":"GWN7605","GWN7605LR":"GWN7605","GWN7615":"GWN7615","GWN7624":"GWN7624","GWN7625":"GWN7625","GWN7630":"GWN7630","GWN7630LR":"GWN7630","GWN7660":"GWN7660","GWN7660LR":"GWN7660","GWN7660E":"GWN7660E","GWN7660ELR":"GWN7660ELR","GWN7661":"GWN7661","GWN7661E":"GWN7661E","GWN7662":"GWN7662","GWN7664":"GWN7664","GWN7664LR":"GWN7664","GWN7664E":"GWN7664E","GWN7664ELR":"GWN7664E","GWN7665":"GWN7665","GWN7806":"GWN7806","GWN7801":"GWN780x","GWN7801P":"GWN780x","GWN7802":"GWN780x","GWN7802P":"GWN780x","GWN7803":"GWN780x","GWN7803P":"GWN780x","GWN7816":"GWN7816","GWN7811":"GWN781x","GWN7811P":"GWN781x","GWN7812":"GWN781x","GWN7812P":"GWN781x","GWN7813":"GWN781x","GWN7813P":"GWN781x","GWN7830":"GWN7830","GWN7831":"GWN7831","GWN7832":"GWN7832","GWN7711":"GWN771x","GWN7711P":"GWN771x","UCM6301":"UCM6301_6302","UCM6302":"UCM6301_6302","UCM6304":"UCM6304_6308","UCM6308":"UCM6304_6308","UCM6300A":"UCM6300A_6302A","UCM6302A":"UCM6300A_6302A","UCM6304A":"UCM6304A","UCM6308A":"UCM6308A"}
+model_to_regex = {"GHP610":"GHP6xx","GHP610W":"GHP6xx","GHP611":"GHP6xx","GHP611W":"GHP6xx","GHP620":"GHP6xx","GHP620W":"GHP6xx","GHP621":"GHP6xx","GHP621W":"GHP6xx","GHP630":"GHP63x","GHP630W":"GHP63x","GHP631":"GHP63x","GHP631W":"GHP63x","GRP2601":"GRP260x","GRP2601P":"GRP260x","GRP2601W":"GRP260x","GRP2602":"GRP260x","GRP2602G":"GRP260x","GRP2602P":"GRP260x","GRP2602W":"GRP260x","GRP2603":"GRP260x","GRP2603P":"GRP260x","GRP2604":"GRP260x","GRP2604P":"GRP260x","GRP2612":"GRP261x","GRP2612G":"GRP261x","GRP2612P":"GRP261x","GRP2612W":"GRP261x","GRP2613":"GRP261x","GRP2614":"GRP261x","GRP2615":"GRP261x","GRP2616":"GRP261x","GXP1610":"GXP16xx","GXP1615":"GXP16xx","WP810":"WP810_WP822_WP825","WP816":"WP8x6","WP820":"WP820","WP822":"WP810_WP822_WP825","WP825":"WP810_WP822_WP825","WP826":"WP8x6","GWN7001":"GWN700x","GWN7002":"GWN700x","GWN7003":"GWN700x","GWN7052":"GWN7052","GWN7052F":"GWN7052F","GWN7062":"GWN7062","GWN7602":"GWN7602","GWN7603":"GWN7603","GWN7604":"GWN7604","GWN7605":"GWN7605","GWN7605LR":"GWN7605","GWN7615":"GWN7615","GWN7624":"GWN7624","GWN7625":"GWN7625","GWN7630":"GWN7630","GWN7630LR":"GWN7630","GWN7660":"GWN7660","GWN7660LR":"GWN7660","GWN7660E":"GWN7660E","GWN7660ELR":"GWN7660ELR","GWN7661":"GWN7661","GWN7661E":"GWN7661E","GWN7662":"GWN7662","GWN7664":"GWN7664","GWN7664LR":"GWN7664","GWN7664E":"GWN7664E","GWN7664ELR":"GWN7664E","GWN7665":"GWN7665","GWN7806":"GWN7806","GWN7801":"GWN780x","GWN7801P":"GWN780x","GWN7802":"GWN780x","GWN7802P":"GWN780x","GWN7803":"GWN780x","GWN7803P":"GWN780x","GWN7816":"GWN7816","GWN7811":"GWN781x","GWN7811P":"GWN781x","GWN7812":"GWN781x","GWN7812P":"GWN781x","GWN7813":"GWN781x","GWN7813P":"GWN781x","GWN7830":"GWN7830","GWN7831":"GWN7831","GWN7832":"GWN7832","GWN7710R":"GWN771x","GWN7711":"GWN771x","GWN7711P":"GWN771x","UCM6301":"UCM6301_6302","UCM6302":"UCM6301_6302","UCM6304":"UCM6304_6308","UCM6308":"UCM6304_6308","UCM6300A":"UCM6300A_6302A","UCM6302A":"UCM6300A_6302A","UCM6304A":"UCM6304A","UCM6308A":"UCM6308A"}
 
 # Argument parser setup for command-line inputs
 parser = argparse.ArgumentParser(description="Grandstream HTTP Firmware Server")
@@ -92,7 +94,7 @@ def get_latest_firmware_version_dict():
     return info_dict, data_4
 
 def get_local_firmware_version_dict():
-    info_dict = {}
+    info_dict = defaultdict(list)
     pattern = r"Release_([\w\d]+)_([\d]+\.[\d]+\.[\d]+\.[\d]+)"  # Regex for "Release_MODEL_VERSION"
     
     local_folders_path = []
@@ -103,10 +105,11 @@ def get_local_firmware_version_dict():
         
         if os.path.isdir(local_folder_path):  # Ensure it's a folder, not a file
             match = re.search(pattern, local_folder_path)
+            log_verbose("match :" + str(match))
             if match:
                 model = match.group(1)  # Extract model
                 version = match.group(2)  # Extract version
-                info_dict[model] = version
+                info_dict[model].append([version])
 
     return info_dict
 
@@ -136,14 +139,19 @@ class ConfigFileHandler(SimpleHTTPRequestHandler):
 
                 user_agent_model_regex_file_name = model_to_regex[model_name.upper()]
                 local_firmware_version_dict = get_local_firmware_version_dict()
+                log_verbose(local_firmware_version_dict)
                 try: 
                     local_latest_available_firmware_version_for_regex_model = local_firmware_version_dict[user_agent_model_regex_file_name]
+                    local_latest_available_firmware_version_for_regex_model = max(local_latest_available_firmware_version_for_regex_model, key=lambda x: Version(x[0]))
+                    local_latest_available_firmware_version_for_regex_model = local_latest_available_firmware_version_for_regex_model[0]
+                    log_verbose("local_latest_available_firmware_version_for_regex_model: " + str(local_latest_available_firmware_version_for_regex_model))
                 except:
                     print(f"A local firmware file for the {model_name} model is not available. Please execute the script in update mode to download the latest version: kghfs.py -U")
                     return
-                firmware_root = os.path.join(script_directory, firmware_dir, "Release_"+user_agent_model_regex_file_name+"_"+local_latest_available_firmware_version_for_regex_model)
-                log_verbose(firmware_root)
+                firmware_root = os.path.join(firmware_dir, script_directory, "Release_"+user_agent_model_regex_file_name+"_"+local_latest_available_firmware_version_for_regex_model)
+                log_verbose("Firmware_root :" + str(firmware_root))
                 firmware_file_path = os.path.join(firmware_root, requested_file)
+                log_verbose("Firmware_file_path:" + str(firmware_file_path))
 
                 if os.path.exists(firmware_file_path):
                     self.send_response(200)
@@ -236,6 +244,7 @@ def check_and_download_latest_version():
     while True:
         try:
             local_firmware_version_dict = get_local_firmware_version_dict()
+            log_verbose("local_firmware_version_dict: " + str(local_firmware_version_dict))
             local_available_firmware_version = local_firmware_version_dict[regex_model]
         except KeyError:
             print(f"Firmware for model '{update_model}' not found locally. downloading online version.")
@@ -245,7 +254,10 @@ def check_and_download_latest_version():
         latest_available_firmware_version = latest_firmware_version_dict[regex_model]
         print("latest firmware version for model", update_model, ":", latest_available_firmware_version)
 
-        if latest_available_firmware_version == local_available_firmware_version:
+        local_available_firmware_version = max(local_available_firmware_version, key=lambda x: Version(x[0]))
+        log_verbose("latest_available_firmware_version: " + str(latest_available_firmware_version))
+        log_verbose("local_available_firmware_version: " + str(local_available_firmware_version[0]))
+        if latest_available_firmware_version == local_available_firmware_version[0]:
             print("Local version is latest version available now.")
             break
         else:
@@ -285,3 +297,6 @@ except:
 
 finally:
     print("\n[kghfs_v{}]:".format(version_of_script))
+
+# if __name__ == "__main__":
+    # main()

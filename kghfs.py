@@ -177,60 +177,68 @@ class ConfigFileHandler(SimpleHTTPRequestHandler):
     """Serve firmware files dynamically based on device requests."""
 
     def do_GET(self):
-        # Extract requested filename from the URL path
-        requested_file = self.path.strip("/").rstrip("/")
-        log_verbose(f"Requested path: {self.path}")
-        log_verbose(f"Normalized path: {requested_file}")
+        try:
+            # Extract requested filename from the URL path
+            requested_file = self.path.strip("/").rstrip("/")
+            log_verbose(f"Requested path: {self.path}")
+            log_verbose(f"Normalized path: {requested_file}")
 
-        # Read headers to get the User-Agent
-        user_agent = self.headers.get("User-Agent", "")
-        log_verbose(f"User-Agent: {user_agent}")
+            # Read headers to get the User-Agent
+            user_agent = self.headers.get("User-Agent", "")
+            log_verbose(f"User-Agent: {user_agent}")
 
-        # Extract model name from User-Agent
-        model_name = self.extract_model_from_user_agent(user_agent)
-        log_verbose(f"Extracted Model: {model_name}")
+            # Extract model name from User-Agent
+            model_name = self.extract_model_from_user_agent(user_agent)
+            log_verbose(f"Extracted Model: {model_name}")
 
-        if not model_name:
-            log_verbose("Model not found in User-Agent. Returning 400 Bad Request.")
-            self.send_error(400, "Model name not found in User-Agent")
-            return
-
-        # Firmware directory
-        firmware_dir = "Firmware"
-        script_directory = os.getcwd()  # Get the current script directory
-        firmware_root = os.path.join(script_directory, firmware_dir, "Release_"+regex_model+"_"+local_available_firmware_version)
-        log_verbose(firmware_root)
-        firmware_file_path = os.path.join(firmware_root, requested_file)
-
-        if os.path.exists(firmware_file_path):
-            self.send_response(200)
-            self.send_header("Content-Type", "application/octet-stream")
-            self.send_header("Content-Length", str(os.path.getsize(firmware_file_path)))
-            self.end_headers()
-
-            # Serve file with progress feedback
-            total_size = os.path.getsize(firmware_file_path)
-            chunk_size = 2048000  # Increase chunk size to 8 KB
-            with open(firmware_file_path, 'rb') as file, tqdm(
-                desc=firmware_file_path,
-                total=total_size,
-                unit='B',
-                unit_scale=True,
-                unit_divisor=1024,
-            ) as bar:
-                while chunk := file.read(chunk_size):
-                    self.wfile.write(chunk)
-                    bar.update(len(chunk))
-
-                with open(firmware_file_path, "rb") as file:
-                    self.wfile.write(file.read())
-
-                log_verbose(f"Served: {firmware_file_path}")
+            if not model_name:
+                log_verbose("Model not found in User-Agent. Returning 400 Bad Request.")
+                self.send_error(400, "Model name not found in User-Agent")
                 return
 
-        print("File not found, returning 404.")
-        self.send_error(404, "File Not Found")
-        return
+            # Firmware directory
+            firmware_dir = "Firmware"
+            script_directory = os.getcwd()  # Get the current script directory
+            user_agent_model = model_to_regex[model_name]
+            print(user_agent_model)
+            user_agent_model_local_available_firmware_version = local_firmware_version_dict[user_agent_model]
+            print(user_agent_model_local_available_firmware_version)
+            firmware_root = os.path.join(script_directory, firmware_dir, "Release_"+user_agent_model+"_"+user_agent_model_local_available_firmware_version)
+            log_verbose(firmware_root)
+            firmware_file_path = os.path.join(firmware_root, requested_file)
+
+            if os.path.exists(firmware_file_path):
+                self.send_response(200)
+                self.send_header("Content-Type", "application/octet-stream")
+                self.send_header("Content-Length", str(os.path.getsize(firmware_file_path)))
+                self.end_headers()
+
+                # Serve file with progress feedback
+                total_size = os.path.getsize(firmware_file_path)
+                chunk_size = 2048000  # Increase chunk size to 8 KB
+                with open(firmware_file_path, 'rb') as file, tqdm(
+                    desc=firmware_file_path,
+                    total=total_size,
+                    unit='B',
+                    unit_scale=True,
+                    unit_divisor=1024,
+                ) as bar:
+                    while chunk := file.read(chunk_size):
+                        self.wfile.write(chunk)
+                        bar.update(len(chunk))
+
+                    with open(firmware_file_path, "rb") as file:
+                        self.wfile.write(file.read())
+
+                    log_verbose(f"Served: {firmware_file_path}")
+                    return
+
+            print("File not found, returning 404.")
+            self.send_error(404, "File Not Found")
+            return
+        except ConnectionResetError:
+            # Handle the connection reset error gracefully
+            print("Connection reset by peer")
 
     def extract_model_from_user_agent(self, user_agent):
         """Extract the model name from the User-Agent string."""
@@ -303,6 +311,7 @@ def main():
         local_folders_path = []
         for local_folder in os.listdir(firmware_folder_path):  # Loop through items in the directory
             local_folders_path.append(os.path.join(firmware_folder_path, local_folder))  
+        global local_firmware_version_dict
         local_firmware_version_dict = get_local_firmware_version_dict(local_folders_path)
         # for model, version in local_firmware_version_dict.items():
             # log_verbose("local_firmwares", model, version)

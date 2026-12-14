@@ -6,6 +6,7 @@ from threading import Thread
 import zipfile
 from tqdm import tqdm
 import argparse
+import re
 
 version_of_script = "1.0.3" # Version of the script
 
@@ -157,20 +158,19 @@ def get_latest_firmware_version_dict():
             break
     return info_dict, data_4
 
-def get_local_firmware_version_dict(data):
-    i = 0
-    while True:
-        if i == 0:
-            info_dict = {}
-            for url in data:
-                filename = url.split("Release_")[1]
-                model = filename.split("_1")[0]
-                filename = url
-                filename = filename.split("_")[-1]
-                version = filename.split(".")[0] + '.' + filename.split(".")[1] + '.' + filename.split(".")[2] + '.' + filename.split(".")[3] 
+def get_local_firmware_version_dict(local_folders_path):
+    info_dict = {}
+    pattern = r"Release_([\w\d]+)_([\d]+\.[\d]+\.[\d]+\.[\d]+)"  # Regex for "Release_MODEL_VERSION"
+
+    for local_folder_path in local_folders_path:
+        
+        if os.path.isdir(local_folder_path):  # Ensure it's a folder, not a file
+            match = re.search(pattern, local_folder_path)
+            if match:
+                model = match.group(1)  # Extract model
+                version = match.group(2)  # Extract version
                 info_dict[model] = version
-            i = 1
-            break
+
     return info_dict
 
 class ConfigFileHandler(SimpleHTTPRequestHandler):
@@ -208,11 +208,25 @@ class ConfigFileHandler(SimpleHTTPRequestHandler):
             self.send_header("Content-Length", str(os.path.getsize(firmware_file_path)))
             self.end_headers()
 
-            with open(firmware_file_path, "rb") as file:
-                self.wfile.write(file.read())
+            # Serve file with progress feedback
+            total_size = os.path.getsize(firmware_file_path)
+            chunk_size = 2048000  # Increase chunk size to 8 KB
+            with open(firmware_file_path, 'rb') as file, tqdm(
+                desc=firmware_file_path,
+                total=total_size,
+                unit='B',
+                unit_scale=True,
+                unit_divisor=1024,
+            ) as bar:
+                while chunk := file.read(chunk_size):
+                    self.wfile.write(chunk)
+                    bar.update(len(chunk))
 
-            log_verbose(f"Served: {firmware_file_path}")
-            return
+                with open(firmware_file_path, "rb") as file:
+                    self.wfile.write(file.read())
+
+                log_verbose(f"Served: {firmware_file_path}")
+                return
 
         print("File not found, returning 404.")
         self.send_error(404, "File Not Found")
@@ -255,7 +269,7 @@ def download_and_extract_zip(url,firmware_folder_path):
         unit_scale=True,
         unit_divisor=1024,
     ) as bar:
-        for data in response.iter_content(chunk_size=1024):
+        for data in response.iter_content(chunk_size=204800):
             file.write(data)
             bar.update(len(data))
     
@@ -285,8 +299,13 @@ def main():
     
     global local_available_firmware_version
     while True:
-        files = os.listdir(firmware_folder_path)
-        local_firmware_version_dict = get_local_firmware_version_dict(files)
+        # files = os.listdir(firmware_folder_path)
+        local_folders_path = []
+        for local_folder in os.listdir(firmware_folder_path):  # Loop through items in the directory
+            local_folders_path.append(os.path.join(firmware_folder_path, local_folder))  
+        local_firmware_version_dict = get_local_firmware_version_dict(local_folders_path)
+        # for model, version in local_firmware_version_dict.items():
+            # log_verbose("local_firmwares", model, version)
         try:
             local_available_firmware_version = local_firmware_version_dict[regex_model]
         except KeyError:

@@ -8,11 +8,19 @@ from tqdm import tqdm
 import argparse
 import re
 
-version_of_script = "1.0.3" # Version of the script
+version_of_script = "1.0.6" # Version of the script
+
+# Global variables
+firmware_dir = "Firmware"
+script_directory = os.getcwd()  # Get the current script directory
+firmware_folder_path = os.path.join(script_directory, firmware_dir)  # Include firmware folder in the path
+HTTP_PORT = 80
+model_to_regex = {"GHP610":"GHP6xx","GHP610W":"GHP6xx","GHP611":"GHP6xx","GHP611W":"GHP6xx","GHP620":"GHP6xx","GHP620W":"GHP6xx","GHP621":"GHP6xx","GHP621W":"GHP6xx","GHP630":"GHP63x","GHP630W":"GHP63x","GHP631":"GHP63x","GHP631W":"GHP63x","GRP2601":"GRP260x","GRP2601P":"GRP260x","GRP2601W":"GRP260x","GRP2602":"GRP260x","GRP2602G":"GRP260x","GRP2602P":"GRP260x","GRP2602W":"GRP260x","GRP2603":"GRP260x","GRP2603P":"GRP260x","GRP2604":"GRP260x","GRP2604P":"GRP260x","GRP2612":"GRP261x","GRP2612G":"GRP261x","GRP2612P":"GRP261x","GRP2612W":"GRP261x","GRP2613":"GRP261x","GRP2614":"GRP261x","GRP2615":"GRP261x","GRP2616":"GRP261x","GXP1610":"GXP16xx","GXP1615":"GXP16xx","WP810":"WP810_WP822_WP825","WP816":"WP8x6","WP820":"WP820","WP822":"WP810_WP822_WP825","WP825":"WP810_WP822_WP825","WP826":"WP8x6","GWN7001":"GWN700x","GWN7002":"GWN700x","GWN7003":"GWN700x","GWN7052":"GWN7052","GWN7052F":"GWN7052F","GWN7062":"GWN7062","GWN7602":"GWN7602","GWN7603":"GWN7603","GWN7604":"GWN7604","GWN7605":"GWN7605","GWN7605LR":"GWN7605","GWN7615":"GWN7615","GWN7624":"GWN7624","GWN7625":"GWN7625","GWN7630":"GWN7630","GWN7630LR":"GWN7630","GWN7660":"GWN7660","GWN7660LR":"GWN7660","GWN7660E":"GWN7660E","GWN7660ELR":"GWN7660ELR","GWN7661":"GWN7661","GWN7661E":"GWN7661E","GWN7662":"GWN7662","GWN7664":"GWN7664","GWN7664LR":"GWN7664","GWN7664E":"GWN7664E","GWN7664ELR":"GWN7664E","GWN7665":"GWN7665","GWN7806":"GWN7806","GWN7801":"GWN780x","GWN7801P":"GWN780x","GWN7802":"GWN780x","GWN7802P":"GWN780x","GWN7803":"GWN780x","GWN7803P":"GWN780x","GWN7816":"GWN7816","GWN7811":"GWN781x","GWN7811P":"GWN781x","GWN7812":"GWN781x","GWN7812P":"GWN781x","GWN7813":"GWN781x","GWN7813P":"GWN781x","GWN7830":"GWN7830","GWN7831":"GWN7831","GWN7832":"GWN7832","GWN7711":"GWN771x","GWN7711P":"GWN771x",}
 
 # Argument parser setup for command-line inputs
 parser = argparse.ArgumentParser(description="grandstream HTTP firmware server")
 parser.add_argument("-v", action="store_true", help="Print version info")
+parser.add_argument("-U", "--update", action="store_true", help="Check for latest version")
 parser.add_argument("-V", "--verbose", action="store_true", help="Enable verbose mode")
 
 # Parse the command-line arguments
@@ -30,97 +38,6 @@ def log_verbose(message):
     """Print verbose messages if verbose mode is enabled."""
     if VERBOSE_MODE:
         print(f"[VERBOSE] {message}")
-
-HTTP_PORT = 80
-
-model_to_regex = {
-"GHP610":"GHP6xx",
-"GHP610W":"GHP6xx",
-"GHP611":"GHP6xx",
-"GHP611W":"GHP6xx",
-"GHP620":"GHP6xx",
-"GHP620W":"GHP6xx",
-"GHP621":"GHP6xx",
-"GHP621W":"GHP6xx",
-"GHP630":"GHP63x",
-"GHP630W":"GHP63x",
-"GHP631":"GHP63x",
-"GHP631W":"GHP63x",
-"GRP2601":"GRP260x",
-"GRP2601P":"GRP260x",
-"GRP2601W":"GRP260x",
-"GRP2602":"GRP260x",
-"GRP2602G":"GRP260x",
-"GRP2602P":"GRP260x",
-"GRP2602W":"GRP260x",
-"GRP2603":"GRP260x",
-"GRP2603P":"GRP260x",
-"GRP2604":"GRP260x",
-"GRP2604P":"GRP260x",
-"GRP2612":"GRP261x",
-"GRP2612G":"GRP261x",
-"GRP2612P":"GRP261x",
-"GRP2612W":"GRP261x",
-"GRP2613":"GRP261x",
-"GRP2614":"GRP261x",
-"GRP2615":"GRP261x",
-"GRP2616":"GRP261x",
-"GXP1610":"GXP16xx",
-"GXP1615":"GXP16xx",
-"WP810":"WP810_WP822_WP825",
-"WP816":"WP8x6",
-"WP820":"WP820",
-"WP822":"WP810_WP822_WP825",
-"WP825":"WP810_WP822_WP825",
-"WP826":"WP8x6",
-"GWN7001":"GWN700x",
-"GWN7002":"GWN700x",
-"GWN7003":"GWN700x",
-"GWN7052":"GWN7052",
-"GWN7052F":"GWN7052F",
-"GWN7062":"GWN7062",
-"GWN7602":"GWN7602",
-"GWN7603":"GWN7603",
-"GWN7604":"GWN7604",
-"GWN7605":"GWN7605",
-"GWN7605LR":"GWN7605",
-"GWN7615":"GWN7615",
-"GWN7624":"GWN7624",
-"GWN7625":"GWN7625",
-"GWN7630":"GWN7630",
-"GWN7630LR":"GWN7630",
-"GWN7660":"GWN7660",
-"GWN7660LR":"GWN7660",
-"GWN7660E":"GWN7660E",
-"GWN7660ELR":"GWN7660ELR",
-"GWN7661":"GWN7661",
-"GWN7661E":"GWN7661E",
-"GWN7662":"GWN7662",
-"GWN7664":"GWN7664",
-"GWN7664LR":"GWN7664",
-"GWN7664E":"GWN7664E",
-"GWN7664ELR":"GWN7664E",
-"GWN7665":"GWN7665",
-"GWN7806":"GWN7806",
-"GWN7801":"GWN780x",
-"GWN7801P":"GWN780x",
-"GWN7802":"GWN780x",
-"GWN7802P":"GWN780x",
-"GWN7803":"GWN780x",
-"GWN7803P":"GWN780x",
-"GWN7816":"GWN7816",
-"GWN7811":"GWN781x",
-"GWN7811P":"GWN781x",
-"GWN7812":"GWN781x",
-"GWN7812P":"GWN781x",
-"GWN7813":"GWN781x",
-"GWN7813P":"GWN781x",
-"GWN7830":"GWN7830",
-"GWN7831":"GWN7831",
-"GWN7832":"GWN7832",
-"GWN7711":"GWN771x",
-"GWN7711P":"GWN771x"
-}
 
 def remove_duplicates(input_list):
     seen = set()
@@ -158,9 +75,13 @@ def get_latest_firmware_version_dict():
             break
     return info_dict, data_4
 
-def get_local_firmware_version_dict(local_folders_path):
+def get_local_firmware_version_dict():
     info_dict = {}
     pattern = r"Release_([\w\d]+)_([\d]+\.[\d]+\.[\d]+\.[\d]+)"  # Regex for "Release_MODEL_VERSION"
+    
+    local_folders_path = []
+    for local_folder in os.listdir(firmware_folder_path):  # Loop through items in the directory
+        local_folders_path.append(os.path.join(firmware_folder_path, local_folder))  
 
     for local_folder_path in local_folders_path:
         
@@ -196,13 +117,9 @@ class ConfigFileHandler(SimpleHTTPRequestHandler):
                 self.send_error(400, "Model name not found in User-Agent")
                 return
 
-            # Firmware directory
-            firmware_dir = "Firmware"
-            script_directory = os.getcwd()  # Get the current script directory
             user_agent_model = model_to_regex[model_name]
-            print(user_agent_model)
+            local_firmware_version_dict = get_local_firmware_version_dict()
             user_agent_model_local_available_firmware_version = local_firmware_version_dict[user_agent_model]
-            print(user_agent_model_local_available_firmware_version)
             firmware_root = os.path.join(script_directory, firmware_dir, "Release_"+user_agent_model+"_"+user_agent_model_local_available_firmware_version)
             log_verbose(firmware_root)
             firmware_file_path = os.path.join(firmware_root, requested_file)
@@ -212,12 +129,13 @@ class ConfigFileHandler(SimpleHTTPRequestHandler):
                 self.send_header("Content-Type", "application/octet-stream")
                 self.send_header("Content-Length", str(os.path.getsize(firmware_file_path)))
                 self.end_headers()
+                show_loading_desc = model_name + " | " + user_agent_model_local_available_firmware_version + " | " + requested_file + " >> " + self.address_string()
 
                 # Serve file with progress feedback
                 total_size = os.path.getsize(firmware_file_path)
                 chunk_size = 2048000  # Increase chunk size to 8 KB
                 with open(firmware_file_path, 'rb') as file, tqdm(
-                    desc=firmware_file_path,
+                    desc=show_loading_desc,
                     total=total_size,
                     unit='B',
                     unit_scale=True,
@@ -230,10 +148,10 @@ class ConfigFileHandler(SimpleHTTPRequestHandler):
                     with open(firmware_file_path, "rb") as file:
                         self.wfile.write(file.read())
 
-                    log_verbose(f"Served: {firmware_file_path}")
-                    return
+                log_verbose(f"Served: {firmware_file_path}")
+                return
 
-            print("File not found, returning 404.")
+            print(self.address_string(), " >> ", requested_file, "File not found, returning 404.")
             self.send_error(404, "File Not Found")
             return
         except ConnectionResetError:
@@ -251,9 +169,9 @@ class ConfigFileHandler(SimpleHTTPRequestHandler):
 
     def log_message(self, format, *args):
         """Redirect HTTP server log messages to console output."""
-        print(f"HTTP Request: {self.address_string()} - {format % args}")
+        log_verbose(f"HTTP Request: {self.address_string()} - {format % args}")
 
-def https_server(firmware_folder_path):
+def https_server():
     # Create an HTTP server
     httpd = HTTPServer(("0.0.0.0", HTTP_PORT), ConfigFileHandler)
 
@@ -290,35 +208,16 @@ def download_and_extract_zip(url,firmware_folder_path):
     
     print(f'Firmware file extracted to the Firmware directory.')
 
-def main():
+def check_and_download_latest_version():
     update_model = input("Enter model that you want to update: ")
-    firmware_dir = "Firmware"
-    script_directory = os.getcwd()  # Get the current script directory
-    firmware_folder_path = os.path.join(script_directory, firmware_dir)  # Include firmware folder in the path
-    # Create the directory if it doesn't exist
-    if not os.path.exists(firmware_folder_path):
-        os.makedirs(firmware_folder_path)
-        print(f"Folder '{firmware_folder_path}' created successfully.")
-    else:
-        print(f"Folder '{firmware_dir}' already exists.")
-
-    global regex_model 
     regex_model = model_to_regex[update_model]
-    
-    global local_available_firmware_version
+    global local_firmware_version_dict
     while True:
-        # files = os.listdir(firmware_folder_path)
-        local_folders_path = []
-        for local_folder in os.listdir(firmware_folder_path):  # Loop through items in the directory
-            local_folders_path.append(os.path.join(firmware_folder_path, local_folder))  
-        global local_firmware_version_dict
-        local_firmware_version_dict = get_local_firmware_version_dict(local_folders_path)
-        # for model, version in local_firmware_version_dict.items():
-            # log_verbose("local_firmwares", model, version)
         try:
+            local_firmware_version_dict = get_local_firmware_version_dict()
             local_available_firmware_version = local_firmware_version_dict[regex_model]
         except KeyError:
-            print(f"Firmware for model '{regex_model}' not found locally. downloading online version.")
+            print(f"Firmware for model '{update_model}' not found locally. downloading online version.")
             local_available_firmware_version = None
 
         latest_firmware_version_dict,latest_available_firmware_version_link_list = get_latest_firmware_version_dict()
@@ -335,15 +234,27 @@ def main():
             log_verbose(selected_model_latest_available_firmware_version_link)
             download_and_extract_zip(selected_model_latest_available_firmware_version_link,firmware_folder_path)
 
+def main():
+    # Create the directory if it doesn't exist
+    if not os.path.exists(firmware_folder_path):
+        os.makedirs(firmware_folder_path)
+        print(f"Folder '{firmware_folder_path}' created successfully.")
+    else:
+        print(f"Using existing '{firmware_dir}' folder for firmwares.")
+
+    # for model, version in local_firmware_version_dict.items():
+        # log_verbose("local_firmwares", model, version)
+
+    if args.update:
+        check_and_download_latest_version()
 
     # Run Servers
-    Thread(target=https_server,args=(firmware_folder_path,),  daemon=True).start()
+    Thread(target=https_server, daemon=True).start()
     try:
         while True:
             pass
     except KeyboardInterrupt:
         print("\nkghfs Stop Running.")
-
 
 if __name__ == "__main__":
     main()

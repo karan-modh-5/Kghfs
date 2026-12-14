@@ -120,56 +120,57 @@ class ConfigFileHandler(SimpleHTTPRequestHandler):
             log_verbose(f"Requested path: {self.path}")
             log_verbose(f"Normalized path: {requested_file}")
 
-            # Read headers to get the User-Agent
-            user_agent = self.headers.get("User-Agent", "")
-            log_verbose(f"User-Agent: {user_agent}")
+            if requested_file.endswith(".bin"):
+                # Read headers to get the User-Agent
+                user_agent = self.headers.get("User-Agent", "")
+                log_verbose(f"User-Agent: {user_agent}")
 
-            # Extract model name from User-Agent
-            model_name = self.extract_model_from_user_agent(user_agent)
-            log_verbose(f"Extracted Model: {model_name}")
+                # Extract model name from User-Agent
+                model_name = self.extract_model_from_user_agent(user_agent)
+                log_verbose(f"Extracted Model: {model_name}")
 
-            if not model_name:
-                log_verbose("Model not found in User-Agent. Returning 400 Bad Request.")
-                self.send_error(400, "Model name not found in User-Agent")
-                return
+                if not model_name:
+                    log_verbose("Model not found in User-Agent. Returning 400 Bad Request.")
+                    self.send_error(400, "Model name not found in User-Agent")
+                    return
 
-            user_agent_model_regex_file_name = model_to_regex[model_name.upper()]
-            local_firmware_version_dict = get_local_firmware_version_dict()
-            try: 
-                local_latest_available_firmware_version_for_regex_model = local_firmware_version_dict[user_agent_model_regex_file_name]
-            except:
-                print(f"A local firmware file for the {model_name} model is not available. Please execute the script in update mode to download the latest version: kghfs.py -U")
-                return
-            firmware_root = os.path.join(script_directory, firmware_dir, "Release_"+user_agent_model_regex_file_name+"_"+local_latest_available_firmware_version_for_regex_model)
-            log_verbose(firmware_root)
-            firmware_file_path = os.path.join(firmware_root, requested_file)
+                user_agent_model_regex_file_name = model_to_regex[model_name.upper()]
+                local_firmware_version_dict = get_local_firmware_version_dict()
+                try: 
+                    local_latest_available_firmware_version_for_regex_model = local_firmware_version_dict[user_agent_model_regex_file_name]
+                except:
+                    print(f"A local firmware file for the {model_name} model is not available. Please execute the script in update mode to download the latest version: kghfs.py -U")
+                    return
+                firmware_root = os.path.join(script_directory, firmware_dir, "Release_"+user_agent_model_regex_file_name+"_"+local_latest_available_firmware_version_for_regex_model)
+                log_verbose(firmware_root)
+                firmware_file_path = os.path.join(firmware_root, requested_file)
 
-            if os.path.exists(firmware_file_path):
-                self.send_response(200)
-                self.send_header("Content-Type", "application/octet-stream")
-                self.send_header("Content-Length", str(os.path.getsize(firmware_file_path)))
-                self.end_headers()
-                show_loading_desc = model_name + " | " + local_latest_available_firmware_version_for_regex_model + " | " + requested_file + " >> " + self.address_string()
+                if os.path.exists(firmware_file_path):
+                    self.send_response(200)
+                    self.send_header("Content-Type", "application/octet-stream")
+                    self.send_header("Content-Length", str(os.path.getsize(firmware_file_path)))
+                    self.end_headers()
+                    show_loading_desc = model_name + " | " + local_latest_available_firmware_version_for_regex_model + " | " + requested_file + " >> " + self.address_string()
 
-                # Serve file with progress feedback
-                total_size = os.path.getsize(firmware_file_path)
-                chunk_size = 2048000  # Increase chunk size to 8 KB
-                with open(firmware_file_path, 'rb') as file, tqdm(
-                    desc=show_loading_desc,
-                    total=total_size,
-                    unit='B',
-                    unit_scale=True,
-                    unit_divisor=1024,
-                ) as bar:
-                    while chunk := file.read(chunk_size):
-                        self.wfile.write(chunk)
-                        bar.update(len(chunk))
+                    # Serve file with progress feedback
+                    total_size = os.path.getsize(firmware_file_path)
+                    chunk_size = 2048000  # Increase chunk size to 8 KB
+                    with open(firmware_file_path, 'rb') as file, tqdm(
+                        desc=show_loading_desc,
+                        total=total_size,
+                        unit='B',
+                        unit_scale=True,
+                        unit_divisor=1024,
+                    ) as bar:
+                        while chunk := file.read(chunk_size):
+                            self.wfile.write(chunk)
+                            bar.update(len(chunk))
 
-                    with open(firmware_file_path, "rb") as file:
-                        self.wfile.write(file.read())
+                        with open(firmware_file_path, "rb") as file:
+                            self.wfile.write(file.read())
 
-                log_verbose(f"Served: {firmware_file_path}")
-                return
+                    log_verbose(f"Served: {firmware_file_path}")
+                    return
 
             print(self.address_string(), " >> ", requested_file, "File not found, returning 404.")
             self.send_error(404, "File Not Found")
